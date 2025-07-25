@@ -2,10 +2,10 @@
 
 const { program } = require('commander');
 const { intro, outro, select, confirm, text, spinner, isCancel, cancel } = require('@clack/prompts');
-const { execSync, spawn } = require('child_process');
-const fs = require('fs');
+const { execSync } = require('child_process');
 const path = require('path');
 const pc = require('picocolors');
+const readline = require('readline');
 
 class GitWorktreeManager {
     constructor(aiDev = false) {
@@ -151,7 +151,104 @@ class GitWorktreeManager {
         }
     }
 
-    // Main interactive menu
+    // Custom interactive menu with vim-style navigation
+    async showCustomMenu(worktrees) {
+        let selectedIndex = 0;
+        const totalItems = worktrees.length;
+
+        const displayMenu = () => {
+            // Clear screen and move cursor to top
+            process.stdout.write('\x1b[2J\x1b[H');
+
+            console.log(pc.bgCyan(pc.black(' GWTC - Git Worktree Changer ')));
+            console.log(pc.dim('Navigation: ↑/k ↓/j | Actions: a=add, d=remove, Enter/Space=switch, q=quit\n'));
+            console.log(`Found ${totalItems} worktree(s):\n`);
+
+            // Display worktrees
+            worktrees.forEach((wt, i) => {
+                const name = path.basename(wt.path);
+                const branch = wt.branch || wt.head?.substring(0, 8) || 'unknown';
+                const status = wt.bare ? ' (bare)' : wt.detached ? ' (detached)' : '';
+
+                const prefix = i === selectedIndex ? pc.green('●') : pc.dim('○');
+                const label = `${pc.cyan(name)} ${pc.dim('→')} ${pc.green(branch)}${pc.yellow(status)}`;
+                const hint = pc.dim(` (${wt.path})`);
+
+                console.log(`  ${prefix} ${label}${hint}`);
+            });
+
+            console.log('\n' + pc.dim('Actions:'));
+            console.log(`  ${pc.green('a')} Add new worktree`);
+            console.log(`  ${pc.red('d')} Remove worktree`);
+            console.log(`  ${pc.dim('q')} Quit`);
+        };
+
+        return new Promise((resolve) => {
+            // Check if stdin is a TTY (interactive terminal)
+            if (!process.stdin.isTTY) {
+                // Fallback to first worktree if not interactive
+                resolve('switch-0');
+                return;
+            }
+
+            // Set up raw mode for key capture
+            process.stdin.setRawMode(true);
+            process.stdin.resume();
+            process.stdin.setEncoding('utf8');
+
+            displayMenu();
+
+            const handleKey = (key) => {
+                switch (key) {
+                    case '\u0003': // Ctrl+C
+                    case 'q':
+                        process.stdin.setRawMode(false);
+                        resolve('quit');
+                        break;
+
+                    case '\u001b[A': // Up arrow
+                    case 'k':
+                        selectedIndex = selectedIndex > 0 ? selectedIndex - 1 : totalItems - 1;
+                        displayMenu();
+                        break;
+
+                    case '\u001b[B': // Down arrow
+                    case 'j':
+                        selectedIndex = selectedIndex < totalItems - 1 ? selectedIndex + 1 : 0;
+                        displayMenu();
+                        break;
+
+                    case '\r': // Enter
+                    case ' ': // Space
+                        process.stdin.setRawMode(false);
+                        resolve(`switch-${selectedIndex}`);
+                        break;
+
+                    case 'a':
+                        process.stdin.setRawMode(false);
+                        resolve('add');
+                        break;
+
+                    case 'd':
+                        process.stdin.setRawMode(false);
+                        resolve('remove');
+                        break;
+                }
+            };
+
+            process.stdin.on('data', handleKey);
+
+            // Auto-timeout for AI dev mode
+            if (this.aiDev) {
+                setTimeout(() => {
+                    process.stdin.setRawMode(false);
+                    resolve('quit');
+                }, this.timeout);
+            }
+        });
+    }
+
+    // Main interactive menu with vim-style navigation
     async showMenu() {
         intro(pc.bgCyan(pc.black(' GWTC - Git Worktree Changer ')));
 
@@ -179,38 +276,28 @@ class GitWorktreeManager {
             return;
         }
 
-        // Create menu options
-        const menuOptions = [
-            ...worktrees.map((wt, i) => ({
-                ...this.formatWorktree(wt, `switch-${i}`),
-                value: `switch-${i}`
-            })),
-            { value: 'add', label: `${pc.green('+')} Add new worktree`, hint: 'Press "a"' },
-            { value: 'remove', label: `${pc.red('-')} Remove worktree`, hint: 'Press "d"' },
-            { value: 'quit', label: `${pc.dim('q')} Quit`, hint: 'Press "q"' }
-        ];
-
-        const action = await select({
-            message: `Found ${worktrees.length} worktree(s). Choose an action:`,
-            options: menuOptions
-        });
-
-        if (isCancel(action)) {
-            cancel('Goodbye!');
-            return;
-        }
+        const action = await this.showCustomMenu(worktrees);
 
         // Handle actions
         if (action.startsWith('switch-')) {
             const index = parseInt(action.split('-')[1]);
             const worktree = worktrees[index];
-            console.log(pc.green(`Switching to: ${worktree.path}`));
-            // Note: Actual directory change would need to be handled by shell
-            console.log(pc.dim(`Run: cd "${worktree.path}"`));
+            console.log(pc.green(`\nTo switch to this worktree, run:`));
+            console.log(pc.cyan(`cd "${worktree.path}"`));
         } else if (action === 'add') {
             await this.addWorktree();
+            // Show menu again after adding
+            if (!this.aiDev) {
+                setTimeout(() => this.showMenu(), 1000);
+                return;
+            }
         } else if (action === 'remove') {
             await this.removeWorktree(worktrees);
+            // Show menu again after removing  
+            if (!this.aiDev) {
+                setTimeout(() => this.showMenu(), 1000);
+                return;
+            }
         }
 
         outro('Done!');
