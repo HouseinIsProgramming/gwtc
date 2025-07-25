@@ -75,6 +75,28 @@ class GitWorktreeManager {
         };
     }
 
+    // Wait for user to press any key
+    async waitForKeyPress(message = 'Press any key to continue...') {
+        if (!process.stdin.isTTY) return;
+
+        console.log(pc.dim(`\n${message}`));
+
+        return new Promise((resolve) => {
+            process.stdin.setRawMode(true);
+            process.stdin.resume();
+            process.stdin.setEncoding('utf8');
+
+            const handleKey = () => {
+                process.stdin.setRawMode(false);
+                process.stdin.removeListener('data', handleKey);
+                process.stdin.pause();
+                resolve();
+            };
+
+            process.stdin.on('data', handleKey);
+        });
+    }
+
     // Add a new worktree
     async addWorktree() {
         const branchName = await text({
@@ -106,7 +128,8 @@ class GitWorktreeManager {
             s.stop('Worktree created successfully!');
         } catch (error) {
             s.stop('Failed to create worktree');
-            console.error(pc.red(error.message));
+            console.error(pc.red('\nError: ' + error.message));
+            await this.waitForKeyPress('Press any key to continue...');
         }
     }
 
@@ -147,7 +170,8 @@ class GitWorktreeManager {
             s.stop('Worktree removed successfully!');
         } catch (error) {
             s.stop('Failed to remove worktree');
-            console.error(pc.red(error.message));
+            console.error(pc.red('\nError: ' + error.message));
+            await this.waitForKeyPress('Press any key to continue...');
         }
     }
 
