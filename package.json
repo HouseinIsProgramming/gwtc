@@ -1,0 +1,20 @@
+{
+  "name": "gwtc",
+  "version": "1.0.0",
+  "description": "Git Worktree Changer - Interactive CLI tool for managing git worktrees",
+  "main": "index.js",
+  "bin": {
+    "gwtc": "./index.js"
+  },
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "@clack/prompts": "^0.7.0",
+    "commander": "^11.1.0",
+    "picocolors": "^1.0.0"
+  },
+  "keywords": ["git", "worktree", "cli", "interactive"],
+  "author": "",
+  "license": "MIT"
+}
