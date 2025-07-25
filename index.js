@@ -5,7 +5,7 @@ const { intro, outro, select, confirm, text, spinner, isCancel, cancel } = requi
 const { execSync } = require('child_process');
 const path = require('path');
 const pc = require('picocolors');
-const readline = require('readline');
+
 
 class GitWorktreeManager {
     constructor(aiDev = false) {
@@ -198,11 +198,17 @@ class GitWorktreeManager {
 
             displayMenu();
 
+            const cleanup = () => {
+                process.stdin.setRawMode(false);
+                process.stdin.removeListener('data', handleKey);
+                process.stdin.pause();
+            };
+
             const handleKey = (key) => {
                 switch (key) {
                     case '\u0003': // Ctrl+C
                     case 'q':
-                        process.stdin.setRawMode(false);
+                        cleanup();
                         resolve('quit');
                         break;
 
@@ -220,17 +226,17 @@ class GitWorktreeManager {
 
                     case '\r': // Enter
                     case ' ': // Space
-                        process.stdin.setRawMode(false);
+                        cleanup();
                         resolve(`switch-${selectedIndex}`);
                         break;
 
                     case 'a':
-                        process.stdin.setRawMode(false);
+                        cleanup();
                         resolve('add');
                         break;
 
                     case 'd':
-                        process.stdin.setRawMode(false);
+                        cleanup();
                         resolve('remove');
                         break;
                 }
@@ -241,7 +247,7 @@ class GitWorktreeManager {
             // Auto-timeout for AI dev mode
             if (this.aiDev) {
                 setTimeout(() => {
-                    process.stdin.setRawMode(false);
+                    cleanup();
                     resolve('quit');
                 }, this.timeout);
             }
@@ -279,11 +285,16 @@ class GitWorktreeManager {
         const action = await this.showCustomMenu(worktrees);
 
         // Handle actions
-        if (action.startsWith('switch-')) {
+        if (action === 'quit') {
+            outro('Goodbye!');
+            process.exit(0);
+        } else if (action.startsWith('switch-')) {
             const index = parseInt(action.split('-')[1]);
             const worktree = worktrees[index];
             console.log(pc.green(`\nTo switch to this worktree, run:`));
             console.log(pc.cyan(`cd "${worktree.path}"`));
+            outro('Done!');
+            process.exit(0);
         } else if (action === 'add') {
             await this.addWorktree();
             // Show menu again after adding
@@ -301,6 +312,7 @@ class GitWorktreeManager {
         }
 
         outro('Done!');
+        process.exit(0);
     }
 
     // Auto-timeout for AI development
